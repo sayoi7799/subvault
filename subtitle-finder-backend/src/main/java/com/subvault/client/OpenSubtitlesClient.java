@@ -163,70 +163,71 @@ public class OpenSubtitlesClient {
      * POSTs to /download to get a temp link, then GETs the actual file.
      */
     public byte[] downloadSubtitle(long fileId) {
-        // Try GET /download/{fileId} first (less likely to be blocked by Cloudflare)
-        DownloadResponse downloadResp = null;
-        String primaryError = null;
-
         try {
-            downloadResp = restClient.get()
-                    .uri("/download/{fileId}", fileId)
-                    .retrieve()
-                    .onStatus(s -> !s.is2xxSuccessful(), (req, res) -> {
-                        // ignore — fall through to POST
-                    })
-                    .body(DownloadResponse.class);
-        } catch (Exception e) {
-            log.debug("GET download failed for file {}: {}", fileId, e.getMessage());
-        }
+            // Step 1: POST to get temp download link (raw HttpURLConnection, same as curl)
+            var url = new java.net.URL(props.baseUrl() + "/download");
+            var conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Api-Key", props.apiKey());
+            conn.setRequestProperty("User-Agent", "SubVault v1.0");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(10_000);
+            conn.setReadTimeout(15_000);
 
-        // Fallback: POST /download with JSON body
-        if (downloadResp == null || downloadResp.link() == null || downloadResp.link().isBlank()) {
-            try {
-                downloadResp = restClient.post()
-                        .uri("/download")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(new DownloadRequest(fileId))
-                        .retrieve()
-                        .onStatus(s -> !s.is2xxSuccessful(), (req, res) -> {
-                            byte[] body = res.getBody().readAllBytes();
-                            String bodyStr = new String(body);
-                            log.error("OpenSubtitles POST download failed: status={}, body={}",
-                                    res.getStatusCode(), bodyStr);
-                            throw new RuntimeException(res.getStatusCode() + " - " + bodyStr);
-                        })
-                        .body(DownloadResponse.class);
-            } catch (Exception e) {
-                primaryError = e.getMessage();
-                log.error("Failed to get download link for file {}: {}", fileId, primaryError);
+            String requestBody = "{\"file_id\":" + fileId + "}";
+            try (var os = conn.getOutputStream()) {
+                os.write(requestBody.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
-        }
 
-        if (downloadResp == null || downloadResp.link() == null || downloadResp.link().isBlank()) {
-            String msg = "OpenSubtitles 服务暂时不可用，请稍后重试";
-            if (primaryError != null) msg += "（" + primaryError + "）";
-            throw new RuntimeException(msg);
-        }
+            String responseBody;
+            int status = conn.getResponseCode();
+            if (status >= 200 && status < 300) {
+                try (var is = conn.getInputStream()) {
+                    responseBody = new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                }
+            } else {
+                String err;
+                try (var is = conn.getErrorStream()) {
+                    err = is != null ? new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8) : "";
+                }
+                log.error("OpenSubtitles download failed: status={}, body={}", status, err);
+                throw new RuntimeException(status + " - " + err);
+            }
 
-        log.info("Downloading subtitle file {}: {}", fileId, downloadResp.fileName());
+            // Parse JSON response
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var node = mapper.readTree(responseBody);
+            String downloadLink = node.get("link").asText();
+            String fileName = node.has("file_name") ? node.get("file_name").asText() : "unknown.srt";
 
-        // Step 2: GET the actual file content (through proxy)
-        try {
-            byte[] content = downloadClient.get()
-                    .uri(downloadResp.link())
-                    .retrieve()
-                    .onStatus(s -> !s.is2xxSuccessful(), (req, res) -> {
-                        throw new RuntimeException("Subtitle file download failed: " + res.getStatusCode());
-                    })
-                    .body(byte[].class);
+            if (downloadLink == null || downloadLink.isBlank()) {
+                throw new RuntimeException("No download link in response");
+            }
+
+            log.info("Downloading subtitle file {}: {}", fileId, fileName);
+
+            // Step 2: GET the actual file
+            var fileUrl = new java.net.URL(downloadLink);
+            var fileConn = (java.net.HttpURLConnection) fileUrl.openConnection();
+            fileConn.setConnectTimeout(10_000);
+            fileConn.setReadTimeout(15_000);
+
+            byte[] content;
+            try (var is = fileConn.getInputStream()) {
+                content = is.readAllBytes();
+            }
 
             if (content == null || content.length == 0) {
                 throw new RuntimeException("Empty subtitle file for " + fileId);
             }
 
             return content;
+        } catch (RuntimeException e) {
+            throw e;
         } catch (Exception e) {
-            log.error("Failed to download subtitle file {}: {}", fileId, e.getMessage());
-            throw new RuntimeException("File download failed: " + e.getMessage());
+            log.error("Failed to download subtitle {}: {}", fileId, e.getMessage());
+            throw new RuntimeException("下载失败: " + e.getMessage());
         }
     }
 }

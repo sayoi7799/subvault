@@ -18,11 +18,12 @@ export default function DetailPage() {
   useEffect(() => {
     if (!id) return;
     setSubLoading(true);
-    getSubtitles(id)
+    const langs = movie?.availableSubtitles?.join(',') || 'zh,fr,en';
+    getSubtitles(id, langs)
       .then(setSubtitles)
       .catch(() => setSubtitles([]))
       .finally(() => setSubLoading(false));
-  }, [id]);
+  }, [id, movie?.availableSubtitles?.join(',')]);
 
   // Related: search by first genre of current movie
   const genre = movie?.genres?.[0] || '';
