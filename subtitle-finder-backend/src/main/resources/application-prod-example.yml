@@ -1,0 +1,21 @@
+# Production config — copy this to application-prod.yml and fill in your keys
+# Run with: java -jar app.jar --spring.profiles.active=prod
+
+server:
+  port: ${PORT:8080}
+
+tmdb:
+  api-key: ${TMDB_API_KEY:your-tmdb-api-key}
+  base-url: https://api.themoviedb.org/3
+  image-base-url: https://image.tmdb.org/t/p
+  proxy:
+    host: ""
+    port: 0
+
+opensubtitles:
+  api-key: ${OS_API_KEY:your-opensubtitles-api-key}
+  base-url: https://api.opensubtitles.com/api/v1
+
+logging:
+  level:
+    com.subvault: INFO

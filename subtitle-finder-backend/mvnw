@@ -1,0 +1,33 @@
+#!/bin/sh
+# Maven Wrapper — auto-downloads Maven if not installed
+
+if [ -z "$MAVEN_HOME" ]; then
+  MAVEN_USER_HOME="${MAVEN_USER_HOME:-$HOME/.m2}"
+  MAVEN_WRAPPER_DIR="$MAVEN_USER_HOME/wrapper/dists"
+  MAVEN_VERSION="3.9.6"
+  MAVEN_ZIP="apache-maven-$MAVEN_VERSION-bin.zip"
+  MAVEN_DIR="$MAVEN_WRAPPER_DIR/apache-maven-$MAVEN_VERSION"
+
+  if [ ! -d "$MAVEN_DIR" ]; then
+    mkdir -p "$MAVEN_WRAPPER_DIR"
+    if [ ! -f "$MAVEN_WRAPPER_DIR/$MAVEN_ZIP" ]; then
+      echo "Downloading Maven $MAVEN_VERSION..."
+      if command -v curl >/dev/null 2>&1; then
+        curl -fsSL -o "$MAVEN_WRAPPER_DIR/$MAVEN_ZIP" \
+          "https://archive.apache.org/dist/maven/maven-3/$MAVEN_VERSION/binaries/$MAVEN_ZIP"
+      elif command -v wget >/dev/null 2>&1; then
+        wget -q -O "$MAVEN_WRAPPER_DIR/$MAVEN_ZIP" \
+          "https://archive.apache.org/dist/maven/maven-3/$MAVEN_VERSION/binaries/$MAVEN_ZIP"
+      else
+        echo "ERROR: curl or wget required" >&2
+        exit 1
+      fi
+    fi
+    echo "Extracting Maven..."
+    unzip -qo "$MAVEN_WRAPPER_DIR/$MAVEN_ZIP" -d "$MAVEN_WRAPPER_DIR"
+  fi
+
+  export MAVEN_HOME="$MAVEN_DIR"
+fi
+
+exec "$MAVEN_HOME/bin/mvn" "$@"
