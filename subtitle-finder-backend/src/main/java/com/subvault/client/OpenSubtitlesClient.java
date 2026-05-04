@@ -169,11 +169,14 @@ public class OpenSubtitlesClient {
             var conn = (java.net.HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Accept", "*/*");
             conn.setRequestProperty("Api-Key", props.apiKey());
             conn.setRequestProperty("User-Agent", "SubVault v1.0");
+            conn.setRequestProperty("Connection", "close");
             conn.setDoOutput(true);
             conn.setConnectTimeout(10_000);
             conn.setReadTimeout(15_000);
+            conn.setInstanceFollowRedirects(true);
 
             String requestBody = "{\"file_id\":" + fileId + "}";
             try (var os = conn.getOutputStream()) {
